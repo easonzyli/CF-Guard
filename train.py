@@ -12,7 +12,7 @@ import torch.nn.functional as F
 import json
 from torch.utils.data import Dataset, DataLoader
 
-from models.backbone_SASRec_controlled import (
+from models.backbone_SASRec import (
     SASRec,
     MoRec,
     UniSRec,
