@@ -598,7 +598,7 @@ class Bid_DIF_MultiHeadAttention(nn.Module):
         Q_ = torch.cat(torch.split(Q, split_size, dim=2), dim=0)  # (h*N, T_q, C/h)
         K_ = torch.cat(torch.split(K, split_size, dim=2), dim=0)  # (h*N, T_k, C/h)
         V_ = torch.cat(torch.split(V, split_size, dim=2), dim=0)  # (h*N, T_k, C/h)
-        split_size = self.attribute_attention_head_size // self.num_heads
+        split_size = self.attribute_attention_head_size
         Q_t_ = torch.cat(torch.split(Q_t, split_size, dim=2), dim=0)  # (h*N, T_q, C/h)
         K_t_ = torch.cat(torch.split(K_t, split_size, dim=2), dim=0)  # (h*N, T_k, C/h)
         #V_t_ = torch.cat(torch.split(V_t, split_size, dim=2), dim=0)  # (h*N, T_k, C/h)
