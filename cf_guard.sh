@@ -13,7 +13,7 @@ seeds=(22 2023 2024 2025 2026)
 datasets=("movies" "games" "baby")
 
 for seed in "${seeds[@]}"; do
-    for backbone in "SASRec" "Bert4Rec"; do
+    for backbone in "SASRec" "BERT4Rec"; do
         for data in "${datasets[@]}"; do
             if [ "$backbone" = "SASRec" ]; then
                 train_script="train.py"
