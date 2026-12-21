@@ -116,7 +116,7 @@ class Item_Embedding(nn.Module):
                 padding_idx=self.padding_value
                 )
             
-            enhanced_cf_embs = self.load_cf_embeddings(key_words["language_embs_path"])
+            enhanced_cf_embs = self.load_cf_embeddings(key_words["language_embs_path"], dim=key_words["hidden_dim"])
             self.enhanced_cf_embeddings = nn.Embedding.from_pretrained(
             torch.tensor(enhanced_cf_embs,dtype=torch.float32),
             freeze=True,
@@ -166,7 +166,7 @@ class Item_Embedding(nn.Module):
             cold_mask_np = ~hot_mask_np
             
             self.hot_mask = torch.tensor(hot_mask_np, dtype=torch.bool)
-            self.cold_mask = torch.tensor(cold_mask_np, dtype=torch.bool, device="cuda")
+            self.cold_mask = torch.tensor(cold_mask_np, dtype=torch.bool, device=key_words["device"])
             self.hot_items = torch.nonzero(self.hot_mask, as_tuple=True)[0]
             self.cold_items = torch.nonzero(self.cold_mask, as_tuple=True)[0]
             
@@ -186,7 +186,7 @@ class Item_Embedding(nn.Module):
             language_embs_tensor = F.normalize(language_embs_tensor, p=2, dim=-1)  # [num_items, dim]
 
             self.text_similarity = language_embs_tensor @ language_embs_tensor.T
-            self.text_similarity = self.text_similarity.fill_diagonal_(-1e1).to("cuda").detach()
+            self.text_similarity = self.text_similarity.fill_diagonal_(-1e1).to(key_words["device"]).detach()
             self.text_similarity = F.softmax(self.text_similarity / self.tau , dim=-1)  # [num_items, num_items]
 
     def load_language_embeddings(self, directory, language_model_type, scale = 1.0):
@@ -281,7 +281,7 @@ class CF_backbone(nn.Module):
     def __init__(self, device, **key_words):
         super(CF_backbone, self).__init__()
         
-        self.cf_enhanced = key_words["cf_enhanced"]
+        self.cf_enhanced = key_words.get("cf_enhanced", False)
         data_statis = pd.read_pickle(os.path.join(key_words["language_embs_path"], 'data_statis.df'))  
         self.seq_len = data_statis['seq_size'][0]  
         self.item_num = data_statis['item_num'][0]
@@ -361,7 +361,7 @@ class CF_backbone(nn.Module):
     def __init__(self, device, **key_words):
         super(CF_backbone, self).__init__()
         
-        self.cf_enhanced = key_words["cf_enhanced"]
+        self.cf_enhanced = key_words.get("cf_enhanced", False)
         data_statis = pd.read_pickle(os.path.join(key_words["language_embs_path"], 'data_statis.df'))  
         self.seq_len = data_statis['seq_size'][0]  
         self.item_num = data_statis['item_num'][0]
@@ -445,7 +445,7 @@ class CF_Bert_backbone(nn.Module):
     def __init__(self, device, **key_words):
         super(CF_Bert_backbone, self).__init__()
         
-        self.cf_enhanced = key_words["cf_enhanced"]
+        self.cf_enhanced = key_words.get("cf_enhanced", False)
         data_statis = pd.read_pickle(os.path.join(key_words["language_embs_path"], 'data_statis.df'))  
         self.seq_len = data_statis['seq_size'][0]  
         self.item_num = data_statis['item_num'][0]
@@ -578,11 +578,11 @@ class CF_GRU_backbone(nn.Module):
 class CFNet_Bert(CF_Bert_backbone):
     def __init__(self, device, text_similary, cold_items, **key_words):
         super().__init__(device, **key_words)
-        self.use_eco = key_words["hot_threshold"] > 0
+        self.use_eco = key_words["lambda_cold"] > 0
         self.item_embeddings = Item_Embedding("ID", **key_words)
         self.text_similarity = text_similary
         self.cold_items = cold_items
-        self.lamda = key_words["lamda"]
+        self.lamda = key_words["alpha"]
 
     def embed_ID(self, x):
         #print(x)
@@ -642,11 +642,11 @@ class CFNet_Bert(CF_Bert_backbone):
 class CFNet_GRU(CF_GRU_backbone):
     def __init__(self, device, text_similary, cold_items, **key_words):
         super().__init__(device, **key_words)
-        self.use_eco = key_words["hot_threshold"] > 0
+        self.use_eco = key_words["lambda_cold"] > 0
         self.item_embeddings = Item_Embedding("ID", **key_words)
         self.text_similarity = text_similary
         self.cold_items = cold_items
-        self.lamda = key_words["lamda"]
+        self.lamda = key_words["alpha"]
 
     def embed_ID(self, x):
 
@@ -707,11 +707,11 @@ class CFNet_GRU(CF_GRU_backbone):
 class CFNet(CF_backbone):
     def __init__(self, device, text_similary, cold_items, **key_words):
         super().__init__(device, **key_words)
-        self.use_eco = key_words["hot_threshold"] >= 0 and key_words["hot_threshold"] < 1.0
+        self.use_eco = key_words["lambda_cold"] > 0
         self.item_embeddings = Item_Embedding("ID", **key_words)
         self.text_similarity = text_similary
         self.cold_items = cold_items
-        self.lamda = key_words["lamda"]
+        self.lamda = key_words["alpha"]
 
     def embed_ID(self, x):
         #print(x)
@@ -770,7 +770,7 @@ class Bert4Rec_backbone(nn.Module):
     def __init__(self, device, **key_words):
         super(Bert4Rec_backbone, self).__init__()
         
-        self.cf_enhanced = key_words["cf_enhanced"]
+        self.cf_enhanced = key_words.get("cf_enhanced", False)
         data_statis = pd.read_pickle(os.path.join(key_words["language_embs_path"], 'data_statis.df'))  
         self.seq_len = data_statis['seq_size'][0]  
         self.item_num = data_statis['item_num'][0]
@@ -867,7 +867,7 @@ class Bert4Rec_backbone(nn.Module):
         item_embs = self.return_item_emb() # (|I|,d)
 
         logits = torch.matmul(seq_output, item_embs[1:].transpose(0, 1))
-        loss = self.ce_loss(logits, target)
+        loss = self.ce_loss(logits, target - 1)
         return loss
     
     def calculate_bce_loss(self, sequences, target, neg_ratio, emb_type="both"):
@@ -949,7 +949,7 @@ class MoRec(Bert4Rec_backbone):
 
         self.item_embeddings = Item_Embedding("AP", **key_words)
         self.language_dim = self.item_embeddings.language_dim
-        self.cf_enhanced_method = key_words["cf_enhanced_method"]
+        self.cf_enhanced_method = key_words.get("cf_enhanced_method")
         
         self.adapter = nn.Sequential(
             nn.Linear(self.language_dim, key_words['hidden_dim']),
@@ -978,7 +978,7 @@ class LLMEmb(Bert4Rec_backbone):
             nn.Linear(key_words['hidden_dim'], key_words['hidden_dim'],bias=True),
         )
         self.log_flag = 0
-        self.cold_threshold = key_words["cold_threshold"]
+        self.cold_threshold = key_words.get("cold_threshold")
 
     def embed_ID(self, x):
         language_embs = self.item_embeddings.language_embeddings(x) # 
@@ -1038,6 +1038,12 @@ class TedRec(Bert4Rec_backbone):
         self.item_gating.weight.data.normal_(mean = 0, std = 0.02)
         self.fusion_gating.weight.data.normal_(mean = 0, std = 0.02)
         
+    def embed_ID(self, x):
+        return self.item_embeddings.ID_embeddings(x)
+
+    def return_item_emb(self,):
+        return self.item_embeddings.ID_embeddings.weight
+
     def contextual_convolution(self, item_emb, feature_emb):
         """Sequence-Level Representation Fusion
         """
@@ -1129,7 +1135,7 @@ class DIFSR(nn.Module):
     def __init__(self, device, **key_words):
         super(DIFSR, self).__init__()
         
-        self.cf_enhanced = key_words["cf_enhanced"]
+        self.cf_enhanced = key_words.get("cf_enhanced", False)
         data_statis = pd.read_pickle(os.path.join(key_words["language_embs_path"], 'data_statis.df'))  
         self.seq_len = data_statis['seq_size'][0]  
         self.item_num = data_statis['item_num'][0]
@@ -1177,6 +1183,15 @@ class DIFSR(nn.Module):
     def embed_ID(self, x):
         #return self.item_embeddings.ID_embeddings(x)
         return self.item_embeddings.ID_embeddings(x)
+
+    def save_item_embeddings(self, path):
+        item_embs = self.item_embeddings.ID_embeddings.weight.detach().cpu().numpy()
+        with open(path, "wb") as f:
+            pickle.dump(item_embs, f)
+
+    def calculate_ce_loss(self, sequences, target):
+        logits = self.predict(sequences)[:, 1:]
+        return self.ce_loss(logits, target - 1)
 
     def embed_text(self, x):
         #return self.item_embeddings.ID_embeddings(x)
@@ -1284,7 +1299,7 @@ class RLMRec(Bert4Rec_backbone):
         else:
             rec_language_embs = self.reconstructor(self.return_item_emb()[1:]) # self.return_item_emb()[0] is the padding embedding
 
-        language_embs = self.item_embeddings.language_embeddings.weight
+        language_embs = self.item_embeddings.language_embeddings.weight[1:]
         rec_language_embs = F.normalize(rec_language_embs, p=2, dim=-1)
         language_embs = F.normalize(language_embs, p=2, dim=-1)
         return 1 - (rec_language_embs * language_embs).sum() / self.item_num
@@ -1296,7 +1311,7 @@ class RLMRec(Bert4Rec_backbone):
         else:
             rec_ID_embs = self.reconstructor(language_embs) 
         ID_embs = self.return_item_emb()[1:]
-        rec_ID_embs = F.normalize(rec_ID_embs, p=2, dim=-1)
+        rec_ID_embs = F.normalize(rec_ID_embs[1:], p=2, dim=-1)
         ID_embs = F.normalize(ID_embs, p=2, dim=-1)
         return 1 - (rec_ID_embs * ID_embs).sum() / self.item_num
 
@@ -1362,8 +1377,8 @@ class CF_Guard(Bert4Rec_backbone):
         #super(TFCRec, self).__init__()
         super().__init__(device, **key_words)
         self.learn_dim = key_words["learn_dim"]
-        self.item_embeddings = Item_Embedding("TFC", **key_words)
-        self.cf_enhanced_method = key_words["cf_enhanced_method"]
+        self.item_embeddings = Item_Embedding("CFG", device=device, **key_words)
+        self.cf_enhanced_method = key_words.get("cf_enhanced_method")
         self.language_dim = self.item_embeddings.language_dim
         if key_words["model_type"] == "TFCRec-M":
             self.adapter = nn.Sequential(
@@ -1373,13 +1388,13 @@ class CF_Guard(Bert4Rec_backbone):
         else:
             self.adapter = None
 
-        self.use_eco = key_words["hot_threshold"] >= 0 and key_words["hot_threshold"] <= 0
+        self.use_eco = key_words["lambda_cold"] > 0
         #self.nullity = self.item_embeddings.nullity
         self.cover = key_words["cover"]
 
         self.cold_items = torch.tensor(self.item_embeddings.cold_items, dtype=torch.long).to(device) #self.item_embeddings.cold_items.clone().detach().to(device)
         
-        self.lamda = key_words["lamda"]
+        self.lamda = key_words["alpha"]
         if key_words["CF_model_type"] == "SASRec":
             self.cf_net = CFNet(device, self.item_embeddings.text_similarity, self.cold_items, **key_words).to(device)
         elif key_words["CF_model_type"] == "BERT4Rec":
