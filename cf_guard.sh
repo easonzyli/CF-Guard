@@ -31,7 +31,7 @@ for seed in "${seeds[@]}"; do
                     baby)
                         learn_dim=16
                         alpha=0.5
-                        lambda_cold=0.5
+                        lambda_cold=0.2
                         ;;
                 esac
             else
@@ -39,7 +39,7 @@ for seed in "${seeds[@]}"; do
                 case "$data" in
                     movies)
                         learn_dim=128
-                        alpha=0.5
+                        alpha=5.0
                         lambda_cold=0.2
                         ;;
                     games)
@@ -50,7 +50,7 @@ for seed in "${seeds[@]}"; do
                     baby)
                         learn_dim=32
                         alpha=0.5
-                        lambda_cold=0.2
+                        lambda_cold=1.0
                         ;;
                 esac
             fi
