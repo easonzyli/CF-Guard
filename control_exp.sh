@@ -21,7 +21,7 @@ for data in "${datasets[@]}"; do
         log_file="${log_dir}/SASRec_AlphaFuse_${mode}_rs${seed}_dim128_infoNCE64_lr0.001_drop0.1.log"
 
         echo "Running dataset=${data}, seed=${seed}, mode=${mode}, cuda=${cuda_id}"
-        "$python_bin" -u train_controlled.py \
+        "$python_bin" -u train.py \
             --data "$data" \
             --split_mode "$split_mode" \
             --model_type "AlphaFuse" \
