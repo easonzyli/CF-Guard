@@ -9,7 +9,7 @@ split_mode="time"
 cuda_id="${CUDA_ID:-2}"
 python_bin="${PYTHON_BIN:-python}"
 
-seeds=(22 2023 2024 2025 2026)
+seeds=(22 2023 2024 2025 2026 2027)
 datasets=("movies" "games" "baby")
 
 for seed in "${seeds[@]}"; do
